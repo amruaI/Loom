@@ -17,11 +17,7 @@ final class HostSounds: LinuxSoundHost {
     func makeRepeatingSound(fileURL: URL, repeats: Int) -> LinuxSoundPlayback? { HostSound(Self.read(fileURL), repeats: Int32(clamping: repeats)) }
     func makeSound(data: Data) -> LinuxSoundPlayback? { HostSound([UInt8](data)) }
 
-    private static func read(_ fileURL: URL) -> [UInt8] {
-        guard let values = try? fileURL.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true,
-              let size = values.fileSize, size <= LinuxFeedback.defaultMaxSoundDataBytes, let data = try? Data(contentsOf: fileURL) else { return [] }
-        return [UInt8](data)
-    }
+    private static func read(_ fileURL: URL) -> [UInt8] { HostFiles.answer(loom_sound_open(fileURL.path, "")) }
 }
 
 extension HostSounds: LinuxCursorHost {

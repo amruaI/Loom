@@ -40,11 +40,13 @@ fn themed<'a>(name: &str, data_folders: impl Iterator<Item = &'a str> + Clone) -
 
 #[ffi_export]
 pub fn loom_sound_open(name: char_p::Ref<'_>, data_folders: char_p::Ref<'_>) -> usize {
-    let name = match name.to_str() {
-        "Glass" => "complete",
-        name => name,
+    let folders = data_folders.to_str().split('\n');
+    let file = match name.to_str() {
+        path if path.starts_with('/') => Some(path.into()),
+        "Glass" => themed("complete", folders),
+        name => themed(name, folders),
     };
-    opened(themed(name, data_folders.to_str().split('\n')).and_then(|file| read(&file)).unwrap_or_default())
+    opened(file.and_then(|file| read(&file)).unwrap_or_default())
 }
 
 fn server_plays(file: &[u8]) -> bool {
@@ -181,6 +183,22 @@ mod tests {
             assert_eq!(size(name), None, "{name}");
         }
         assert!(read(Path::new("")).is_none() && read(Path::new("/dev/null")).is_none());
+    }
+
+    #[test]
+    fn a_file_named_by_its_path_is_read_under_the_same_limit() {
+        let root = TestFolder::new();
+        root.write("folder/Звук", "tone");
+        root.write("empty", "");
+        symlink("folder/Звук", root.path("link")).unwrap();
+        for (name, size) in [("most", 16 << 20), ("more", (16 << 20) + 1)] {
+            fs::File::create(root.path(name)).unwrap().set_len(size).unwrap();
+        }
+        let open = |name: &str| {
+            let path = std::ffi::CString::new(root.path(name)).unwrap();
+            loom_sound_open(path.as_c_str().into(), c"".into())
+        };
+        assert_eq!(["folder/Звук", "link", "most", "more", "empty", "folder", "missing"].map(open), [4, 4, 16 << 20, 0, 0, 0, 0]);
     }
 
     #[test]
